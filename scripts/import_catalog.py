@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -76,9 +77,31 @@ def parse_generic_name(name: str):
     return salts or None
 
 
+BRAND_FORMS = {"tablet", "capsule", "tablet-mr", "capsule-mr"}
+
+
 def pack_units(text: str) -> int | None:
-    m = re.search(r"(\d+)", str(text))
-    return int(m.group(1)) if m else None
+    """"10's" -> 10, "1 x 10" -> 10, "2x15 Tablets" -> 30. A wrong count would
+    make every unit price (and so every saving) wrong, so unclear sizes are None."""
+    t = str(text).lower()
+    m = re.search(r"(\d+)\s*[x×*]\s*(\d+)", t)
+    if m:
+        n = int(m.group(1)) * int(m.group(2))
+    else:
+        nums = re.findall(r"\d+", t)
+        if len(nums) != 1:
+            return None
+        n = int(nums[0])
+    return n if 0 < n <= 10000 else None
+
+
+def price(text) -> float | None:
+    """'1,234.50' -> 1234.5; blank, zero, negative or non-numeric -> None."""
+    try:
+        v = float(str(text).replace(",", "").replace("₹", "").strip())
+    except ValueError:
+        return None
+    return v if math.isfinite(v) and v > 0 else None
 
 
 def load_generics(path, col):
@@ -89,10 +112,7 @@ def load_generics(path, col):
             form = detect_form(name)
             salts = parse_generic_name(name) if form else None
             units = pack_units(row.get(col["pack"], ""))
-            try:
-                mrp = float(str(row.get(col["mrp"], "")).replace(",", ""))
-            except ValueError:
-                mrp = None
+            mrp = price(row.get(col["mrp"], ""))
             if not (form and salts and units and mrp):
                 skipped.append(name)
                 continue
@@ -111,12 +131,15 @@ def load_brands(path):
             names = [s.strip() for s in row["salts"].split("+")]
             strengths = [s.strip() for s in row["strengths"].split("+")]
             try:
+                form = row["form"].strip().lower()
+                units, mrp = pack_units(row["pack_units"]), price(row["mrp"])
+                assert row["brand"].strip() and form in BRAND_FORMS and units and mrp
                 assert len(names) == len(strengths) and all(strength_to_mg(s) for s in strengths)
                 out.append({"brand": row["brand"].strip(),
                             "salts": [{"name": n, "strength": s} for n, s in zip(names, strengths)],
-                            "form": row["form"].strip().lower(), "pack_units": int(row["pack_units"]),
-                            "mrp": float(row["mrp"]), "source": row.get("source", "").strip()})
-            except (AssertionError, ValueError, KeyError):
+                            "form": form, "pack_units": units,
+                            "mrp": mrp, "source": (row.get("source") or "").strip()})
+            except (AssertionError, ValueError, KeyError, AttributeError):
                 skipped.append(row.get("brand"))
     return out, skipped
 
@@ -140,6 +163,9 @@ def main():
     (ROOT / "data" / "catalog.json").write_text(json.dumps(catalog, indent=1))
     print(f"generics: {len(generics)} imported, {len(g_skip)} skipped (non-tablet/capsule or unparseable)")
     print(f"brands:   {len(brands)} imported, {len(b_skip)} skipped: {b_skip[:10]}")
+    unsourced = [b["brand"] for b in brands if not b["source"]]
+    if unsourced:
+        print(f"  WARNING: {len(unsourced)} brands have no price source: {unsourced[:10]}")
     if g_skip:
         Path(ROOT / "data" / "skipped_generics.txt").write_text("\n".join(g_skip))
         print("  see data/skipped_generics.txt")
@@ -149,9 +175,11 @@ def main():
         with open(a.kendras, newline="", encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
                 try:
+                    lat, lon, pin = float(r["lat"]), float(r["lon"]), str(r["pincode"]).strip()
+                    assert -90 <= lat <= 90 and -180 <= lon <= 180 and re.fullmatch(r"[1-9][0-9]{5}", pin)
                     rows.append({"id": r["id"], "name": r["name"], "address": r["address"],
-                                 "pincode": str(r["pincode"]).strip(), "lat": float(r["lat"]), "lon": float(r["lon"])})
-                except (KeyError, ValueError):
+                                 "pincode": pin, "lat": lat, "lon": lon})
+                except (KeyError, ValueError, AssertionError):
                     pass
         (ROOT / "data" / "kendras.json").write_text(json.dumps({"meta": {"is_sample": False}, "kendras": rows}, indent=1))
         print(f"kendras:  {len(rows)} imported")

@@ -150,8 +150,10 @@ def parse_schedule(line: str) -> list[int] | None:
 class Catalog:
     def __init__(self, data: dict[str, Any], info=None):
         self.info = info  # optional explain.MedicineInfo
-        self.brands: list[dict] = data["brands"]
-        self.generics: list[dict] = data["generics"]
+        # A zero or missing pack size/price would crash every request (division by
+        # zero) or claim a fake saving, so such rows are dropped at load time.
+        self.brands: list[dict] = [b for b in data["brands"] if _priced(b)]
+        self.generics: list[dict] = [g for g in data["generics"] if _priced(g)]
         self.meta: dict = data.get("meta", {})
         self._brand_names = [_clean(b["brand"]) for b in self.brands]
         self._generic_index: dict[tuple, list[dict]] = {}
@@ -273,6 +275,14 @@ class Catalog:
             "is_sample_data": bool(self.meta.get("is_sample")),
             "info_notice": (self.info.meta.get("review_notice") if self.info and not self.info.meta.get("reviewed") else None),
         }
+
+
+def _priced(entry: dict) -> bool:
+    try:
+        mrp, units = float(entry["mrp"]), float(entry["pack_units"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return mrp > 0 and units > 0 and mrp < float("inf")
 
 
 def unit_price(entry: dict) -> float:
