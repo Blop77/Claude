@@ -7,11 +7,13 @@
 ## AWS architecture
 
 ```
-Phone browser ── CloudFront ──┬── S3 (static site, private, OAC)
-                              └── /api/* ── API Gateway (HTTP API, throttled) ── Lambda (Python 3.12)
-                                                                                ├── Textract (OCR)
-                                                                                ├── Polly (Hindi / English audio)
-                                                                                └── DynamoDB (shared lists, TTL; daily usage caps)
+Phone browser
+  └─ CloudFront (HTTPS, security headers)
+       ├─ S3: static site (private, OAC)
+       └─ /api/* → API Gateway (throttled) → Lambda (Python 3.12)
+                     ├─ Amazon Textract (OCR)
+                     ├─ Amazon Polly (Hindi / English audio)
+                     └─ DynamoDB (shared lists, TTL, daily caps)
 ```
 
 | AWS service | What it does in MedLens |
