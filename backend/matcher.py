@@ -161,6 +161,11 @@ class Catalog:
 
     # -- brand lookup -------------------------------------------------------
 
+    def brand_by_name(self, name: str) -> dict | None:
+        """Exact (case-insensitive) catalogue lookup, used where fuzzy is wrong."""
+        q = _clean(name)
+        return next((b for b, n in zip(self.brands, self._brand_names) if n == q), None)
+
     def match_brand(self, query: str, cutoff: float = 0.72) -> tuple[dict | None, float]:
         """Fuzzy-match a prescription line to a brand.
 

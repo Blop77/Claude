@@ -58,6 +58,11 @@ MedLens explains; it doesn't replace a doctor or pharmacist, and the app says so
 | Amazon S3 + CloudFront | Hosts the mobile-friendly web app at one HTTPS URL |
 | CloudWatch Logs | Function logs, 7-day retention |
 
+**Security and cost guardrails:** the public API can't be used as a free text-to-speech service
+(spoken text is built from our reference file), daily caps on Textract and Polly with an
+on-device OCR fallback, file-signature checks before paying for OCR, share links that store only
+names and counts, validated inputs, private S3 behind CloudFront, least-privilege IAM.
+
 Infrastructure as code: one AWS SAM template (`infra/template.yaml`). Stack region: [TODO: eu-north-1 now — move to ap-south-1 Mumbai?]; Textract and Polly are called in ap-south-1.
 Region, budget alarm and Free Tier usage: [TODO: confirm after deploy].
 

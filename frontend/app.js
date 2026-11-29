@@ -114,12 +114,15 @@
 
   // On-device OCR fallback. Loaded only when needed (~ a few MB, cached after first use).
   const TESSERACT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+  const TESSERACT_SRI = "sha384-r1ru3tcf6FhnCFR4B7pIFG+BhFF9LlFtz/P1y4pblWn3AGs9y3lBx5SKLNf4+rED";
   let tesseractLoading = null;
   function loadTesseract() {
     if (window.Tesseract) return Promise.resolve();
     tesseractLoading ??= new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = TESSERACT_URL;
+      s.integrity = TESSERACT_SRI; // pinned file hash: a tampered CDN copy won't run
+      s.crossOrigin = "anonymous";
       s.onload = resolve;
       s.onerror = () => { tesseractLoading = null; reject(new Error(t("ocrFailed"))); };
       document.head.append(s);
@@ -209,7 +212,7 @@
     }
     card.innerHTML = html;
     const btn = card.querySelector(".listen");
-    if (btn) btn.addEventListener("click", () => speak(btn, speechText(r, title)));
+    if (btn) btn.addEventListener("click", () => speak(btn, speechRequest(r)));
     return card;
   }
 
@@ -226,17 +229,12 @@
     return `<div class="schedule"><div class="label">${escapeHtml(t("schedule"))}</div>${body}</div>`;
   }
 
-  function speechText(r, title) {
-    const parts = [title + "."];
-    if (r.schedule) {
-      const names = [t("morning"), t("afternoon"), t("night")];
-      parts.push(r.schedule.map((n, i) => (n ? `${names[i]} ${n}` : "")).filter(Boolean).join(", ") + ".");
-    }
-    for (const e of r.explanations.filter((x) => x.found)) {
-      parts.push(`${t("uses")}: ${pick(e.uses)}`, `${t("how")}: ${pick(e.how)}`,
-        `${t("sideEffects")}: ${(pick(e.side_effects) || []).join(", ")}.`, `${t("warning")}: ${pick(e.warning)}`);
-    }
-    return parts.join(" ");
+  // The server builds the spoken text from the same reference file shown on the card,
+  // so the API never reads arbitrary text aloud.
+  function speechRequest(r) {
+    return r.brand
+      ? { brand: r.brand.brand, schedule: r.schedule }
+      : { salts: r.explanations.map((e) => e.salt), schedule: r.schedule };
   }
 
   function renderFixList(data) {
@@ -295,12 +293,12 @@
 
   // ---------------------------------------------------------------- audio
 
-  async function speak(btn, text) {
+  async function speak(btn, req) {
     if (audio && btn.classList.contains("playing")) return stopAudio();
     stopAudio();
     btn.disabled = true;
     try {
-      const { audio_base64 } = await call("/speak", { method: "POST", body: JSON.stringify({ text, lang }) });
+      const { audio_base64 } = await call("/speak", { method: "POST", body: JSON.stringify({ ...req, lang }) });
       audio = new Audio("data:audio/mpeg;base64," + audio_base64);
       btn.classList.add("playing");
       btn.innerHTML = listenHtml(true);

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Deploy SastiDawa to YOUR AWS account. Needs: AWS CLI v2, SAM CLI, configured credentials.
+# Deploy MedLens to YOUR AWS account. Needs: AWS CLI v2, SAM CLI, configured credentials.
 #   ./scripts/deploy.sh            (first run asks questions: stack name, region)
 # Region default: ap-south-1 (Mumbai) - Textract is available there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-STACK="${STACK:-sastidawa}"
+STACK="${STACK:-sastidawa}"   # original stack name; keep it so redeploys update the live app
 REGION="${AWS_REGION:-ap-south-1}"
 
 echo "==> Running tests"

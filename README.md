@@ -6,6 +6,8 @@
 
 Built for the **Campus to Cloud Hackathon — Techfest, IIT Bombay (2026)**.
 
+![check](https://github.com/Blop77/Claude/actions/workflows/check.yml/badge.svg)
+
 ## Why
 
 - Prescriptions are written in English and medical shorthand (`1-0-1`, `BD`); many patients depend
@@ -50,6 +52,32 @@ Browser ── CloudFront ──┬── S3 (static site, private, OAC)
 | Amazon DynamoDB | Shareable lists that auto-delete after 30 days |
 | CloudWatch Logs | Function logs (7-day retention) |
 
+## Security and cost guardrails
+
+A public demo URL is an open door, so the backend assumes every request could be a script:
+
+- **No free text-to-speech.** `/api/speak` takes a brand or salt name, and the Lambda builds the
+  sentence from `data/medicine_info.json`. It never reads arbitrary text aloud, so the endpoint
+  can't be used as a free Polly service, and what is spoken always matches the card on screen.
+  Audio is cached in the warm Lambda, so the same medicine is synthesised once.
+- **Daily caps on paid AI calls.** An atomic DynamoDB counter limits Textract to 300 pages and
+  Polly to 500 new clips per day (`DAILY_TEXTRACT_LIMIT`, `DAILY_POLLY_LIMIT`). Over the cap,
+  photos are read on the phone with Tesseract.js, so the app keeps working.
+- **Textract checked before it's paid for.** Uploads must really be JPG/PNG/TIFF/PDF (file
+  signature, not the name), at most 5 MB. If the account can't use Textract, the Lambda stops
+  calling it for 10 minutes instead of failing on every photo.
+- **API Gateway throttling** (10 requests/s, burst 20) on top of the caps.
+- **Share links can't carry fake numbers.** Only medicine names and tablet counts are stored;
+  the viewer's prices are recomputed from the catalogue. Links are 12-character random IDs,
+  expire after 30 days (checked on read, not only by the TTL sweep), and hold no photo or OCR text.
+- **Every input is validated**: malformed JSON, wrong types, huge numbers or bad coordinates get a
+  clear 4xx, never a crash (`tests/test_api.py`).
+- **Private bucket, HTTPS only.** S3 is reachable only through CloudFront (OAC); CloudFront adds
+  HSTS, `nosniff`, frame and referrer headers; API responses are `no-store`.
+- **Least-privilege IAM.** The function can call only `textract:DetectDocumentText`,
+  `polly:SynthesizeSpeech` and its own DynamoDB table.
+- **Pinned third-party code.** The on-device OCR script is loaded with a Subresource Integrity hash.
+
 ## Data status — read this
 
 **Medicine explanations** (`data/medicine_info.json`, 14 ingredients) are a draft written for the
@@ -70,7 +98,7 @@ See the docstring in `scripts/import_catalog.py` for the expected columns.
 
 ```bash
 python3 scripts/dev_server.py          # http://localhost:8000  (photo OCR off locally)
-python3 -m unittest discover -s tests  # matcher tests
+python3 -m unittest discover -s tests  # matcher, parser and API tests (offline, no AWS keys)
 ```
 
 ## Deploy (your AWS account)

@@ -30,6 +30,10 @@ Resources:
         Variables:
           SHARE_TABLE: !Ref ShareTable
           AI_REGION: ap-south-1   # Textract + Polly region (not every region has Textract)
+          # Daily caps on paid AI calls (counted in ShareTable). Over the cap the app
+          # reads photos on the phone (Tesseract.js) and audio says it is busy.
+          DAILY_TEXTRACT_LIMIT: "300"
+          DAILY_POLLY_LIMIT: "500"
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref ShareTable }
         - Statement:
@@ -116,6 +120,7 @@ Resources:
           TargetOriginId: site
           ViewerProtocolPolicy: redirect-to-https
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6   # Managed-CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # Managed-SecurityHeadersPolicy (HSTS, nosniff, frame, referrer)
           Compress: true
         CacheBehaviors:
           - PathPattern: /api/*
@@ -124,6 +129,7 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad         # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # Managed-SecurityHeadersPolicy
 
 Outputs:
   AppUrl:
